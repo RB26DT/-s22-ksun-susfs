@@ -1,0 +1,29 @@
+name: Build KernelSU-Next Manager APK (33722)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout pershoot KernelSU-Next (dev-susfs)
+        run: git clone --depth=1 -b dev-susfs https://://github.com ksun
+
+      - name: Setup JDK 21 & Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build Release Manager APK
+        working-directory: ksun/manager
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Upload Manager APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksun-manager-33722
+          path: ksun/manager/app/build/outputs/apk/release/*.apk
