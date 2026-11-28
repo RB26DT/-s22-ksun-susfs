@@ -1,0 +1,57 @@
+name: Build S22 (s5e9925) LineageOS 24 KernelSU-Next + SUSFS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Free Disk Space & Install Build Tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libelf-dev python3 python-is-python3 zstd lz4 unzip zip
+
+      - name: Clone LineageOS 24 s5e9925 Kernel & AOSP Clang
+        run: |
+          git clone --depth=1 -b lineage-24.0 https://github.com/LineageOS/android_kernel_samsung_s5e9925.git kernel
+          mkdir -p clang
+          curl -sL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r530567.tar.gz" -o clang.tar.gz
+          tar -xzf clang.tar.gz -C clang && rm -f clang.tar.gz
+
+      - name: Integrate KernelSU-Next (dev-susfs) & SUSFS 5.10
+        working-directory: kernel
+        run: |
+          curl -LSs "https://raw.githubusercontent.com/pershoot/KernelSU-Next/refs/heads/dev-susfs/kernel/setup.sh" | bash -s dev-susfs
+          git clone --depth=1 -b gki-android12-5.10 https://gitlab.com/simonpunk/susfs4ksu.git ../susfs4ksu
+          cp ../susfs4ksu/kernel_patches/fs/* fs/
+          cp ../susfs4ksu/kernel_patches/include/linux/* include/linux/
+          patch -p1 --fuzz=3 < ../susfs4ksu/kernel_patches/50_add_susfs_in_gki-android12-5.10.patch
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          if [ -f arch/arm64/configs/s5e9925_defconfig ]; then
+            DEFCONFIG="s5e9925_defconfig"
+          else
+            scripts/kconfig/merge_config.sh -m -r arch/arm64/configs/gki_defconfig arch/arm64/configs/*r0s* arch/arm64/configs/*s5e9925* 2>/dev/null || cp arch/arm64/configs/gki_defconfig .config
+            DEFCONFIG=""
+          fi
+          TARGET="${DEFCONFIG:+arch/arm64/configs/$DEFCONFIG}${DEFCONFIG:-.config}"
+          printf "%s\n" CONFIG_KSU=y CONFIG_KSU_SUSFS=y CONFIG_KSU_SUSFS_SUS_PATH=y CONFIG_KSU_SUSFS_SUS_MOUNT=y CONFIG_KSU_SUSFS_AUTO_ADD_SUS_KSU_DEFAULT_MOUNT=y CONFIG_KSU_SUSFS_AUTO_ADD_SUS_BIND_MOUNT=y CONFIG_KSU_SUSFS_SUS_KSTAT=y CONFIG_KSU_SUSFS_TRY_UMOUNT=y CONFIG_KSU_SUSFS_AUTO_ADD_TRY_UMOUNT_FOR_BIND_MOUNT=y CONFIG_KSU_SUSFS_SPOOF_UNAME=y CONFIG_KSU_SUSFS_ENABLE_LOG=y CONFIG_KSU_SUSFS_OPEN_REDIRECT=y >> "$TARGET"
+
+      - name: Compile Kernel
+        working-directory: kernel
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          if [ -f arch/arm64/configs/s5e9925_defconfig ]; then
+            make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 s5e9925_defconfig
+          else
+            mkdir -p out && cp .config out/.config
+            make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
+          fi
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc)
+
+      - name: Upload Compiled Kernel Image
+        uses: actions/upload-artifact@v4
+        with:
+          name: s5e9925-ksun-susfs-kernel
+          path: kernel/out/arch/arm64/boot/Image*
