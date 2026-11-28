@@ -29,11 +29,10 @@ jobs:
           cp ../susfs4ksu/kernel_patches/include/linux/* include/linux/
           patch -p1 --fuzz=3 < ../susfs4ksu/kernel_patches/50_add_susfs_in_gki-android12-5.10.patch
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
-          if [ -f arch/arm64/configs/s5e9925_defconfig ]; then
-            DEFCONFIG="s5e9925_defconfig"
-          else
+          DEFCONFIG=$(basename $(ls arch/arm64/configs/*r0s*defconfig arch/arm64/configs/*s5e9925*defconfig 2>/dev/null | head -n 1))
+          echo "Selected defconfig: $DEFCONFIG"
+          if [ -z "$DEFCONFIG" ]; then
             scripts/kconfig/merge_config.sh -m -r arch/arm64/configs/gki_defconfig arch/arm64/configs/*r0s* arch/arm64/configs/*s5e9925* 2>/dev/null || cp arch/arm64/configs/gki_defconfig .config
-            DEFCONFIG=""
           fi
           TARGET="${DEFCONFIG:+arch/arm64/configs/$DEFCONFIG}${DEFCONFIG:-.config}"
           printf "%s\n" CONFIG_KSU=y CONFIG_KSU_SUSFS=y CONFIG_KSU_SUSFS_SUS_PATH=y CONFIG_KSU_SUSFS_SUS_MOUNT=y CONFIG_KSU_SUSFS_AUTO_ADD_SUS_KSU_DEFAULT_MOUNT=y CONFIG_KSU_SUSFS_AUTO_ADD_SUS_BIND_MOUNT=y CONFIG_KSU_SUSFS_SUS_KSTAT=y CONFIG_KSU_SUSFS_TRY_UMOUNT=y CONFIG_KSU_SUSFS_AUTO_ADD_TRY_UMOUNT_FOR_BIND_MOUNT=y CONFIG_KSU_SUSFS_SPOOF_UNAME=y CONFIG_KSU_SUSFS_ENABLE_LOG=y CONFIG_KSU_SUSFS_OPEN_REDIRECT=y >> "$TARGET"
@@ -48,7 +47,7 @@ jobs:
             mkdir -p out && cp .config out/.config
             make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
           fi
-          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc)
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 -j$(nproc) Image
 
       - name: Upload Compiled Kernel Image
         uses: actions/upload-artifact@v4
