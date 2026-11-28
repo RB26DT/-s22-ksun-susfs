@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout pershoot KernelSU-Next (dev-susfs)
-        run: git clone --depth=1 -b dev-susfs https://://github.com ksun
+        run: git clone --depth=1 -b dev-susfs https://github.com/pershoot/KernelSU-Next.git ksun
 
       - name: Setup JDK 21 & Android SDK
         uses: actions/setup-java@v4
